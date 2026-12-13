@@ -1,0 +1,1 @@
+ALTER TABLE `pairedDevice` ADD `e2ePairedAt` integer;

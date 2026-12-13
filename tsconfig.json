@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    // Workers runtime globals (fetch, Request/Response, D1Database, crypto).
+    // Deliberately NOT ["node"]: the Node and Workers global declarations
+    // collide. The build-time files that DO run on Node (drizzle.config.ts) are
+    // checked separately by tsconfig.node.json — `npm run typecheck` runs both.
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    // src/stack-catalog/seed.ts is also run by plain node (the seed
+    // generators), which needs the ".ts" on its imports. Fine with --noEmit;
+    // wrangler and vitest bundle .ts imports as they are.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "exclude": ["node_modules", "dist", ".wrangler", "migrations"]
+}

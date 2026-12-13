@@ -1,0 +1,47 @@
+// Gatekeeper: updates.commandslate.ai in front of the R2 update bucket.
+// Its own Worker, deployed by hand (the deploy-gatekeeper CI job), never with
+// the API. See the Gatekeeper section of the README.
+//
+// NO ROUTE YET, ON PURPOSE. updates.commandslate.ai is still the bucket's R2
+// custom domain. The rollout (README, "Rollout") adds a TEST route first:
+//   "routes": [{ "pattern": "updates-gk.commandslate.ai", "custom_domain": true }]
+// and only at the end moves updates.commandslate.ai here, by hand.
+{
+  "name": "command-slate-gatekeeper",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Rollout step 1: the TEST host. updates.commandslate.ai stays on the bucket.
+  "routes": [{ "pattern": "updates-gk.commandslate.ai", "custom_domain": true }],
+  "observability": { "enabled": true },
+
+  "r2_buckets": [
+    // The update bucket CI publishes to (R2_BUCKET in command-slate's CI).
+    // Gatekeeper only reads it; publishing goes through R2's S3 API and is
+    // unaffected by anything here.
+    { "binding": "UPDATES", "bucket_name": "commandslate-updates" }
+  ],
+
+  "durable_objects": {
+    "bindings": [{ "name": "DOWNLOAD_LIMITER", "class_name": "DownloadLimiter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DownloadLimiter"] }],
+
+  "analytics_engine_datasets": [
+    // Created on first write; query it with the SQL API (README, "Watching the authorised share").
+    { "binding": "GATE_EVENTS", "dataset": "gatekeeper_events" }
+  ],
+
+  "vars": {
+    // observe: serve everything as today, record whether each gated request
+    // carried a valid key. enforce: apply the rules. Anything else enforces.
+    "GATE_MODE": "observe",
+    "PROJECTS": "command-slate,command-voice",
+    "DOWNLOADS_PER_DAY": "20",
+    "AUTH_BASE_URL": "https://auth.commandslate.ai",
+    "SIGN_IN_URL": "https://commandslate.ai/download"
+  }
+  // SECRET, set once with: npx wrangler secret put DOWNLOAD_LINK_SECRET
+  // (the same value the website signs links with).
+}

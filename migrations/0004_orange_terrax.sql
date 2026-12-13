@@ -1,0 +1,1 @@
+ALTER TABLE `voiceUsage` ADD `textInputs` integer DEFAULT 0 NOT NULL;

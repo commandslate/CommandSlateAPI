@@ -1,0 +1,50 @@
+# Deploys Gatekeeper, the Worker in front of the R2 update bucket
+# (updates.commandslate.ai). Manual only: it never runs on a push. It runs
+# gatekeeper/'s own typecheck and tests before `wrangler deploy`, and deploys
+# whatever GATE_MODE gatekeeper/wrangler.jsonc says.
+#
+# Secrets (repository secrets, never in the repo):
+#   CLOUDFLARE_API_TOKEN   Workers Scripts:Edit and Workers R2 Storage
+#   CLOUDFLARE_ACCOUNT_ID  the account the Worker lives on
+# DOWNLOAD_LINK_SECRET is a Worker secret (wrangler secret put), set once by
+# hand in Cloudflare; deploying never touches it.
+name: deploy-gatekeeper
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-gatekeeper
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: gatekeeper
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: gatekeeper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gatekeeper/package-lock.json
+      - name: Check the Cloudflare credentials are set
+        run: |
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || { echo "CLOUDFLARE_API_TOKEN is not set on this repository." >&2; exit 1; }
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "CLOUDFLARE_ACCOUNT_ID is not set on this repository." >&2; exit 1; }
+      - run: npm ci --no-audit --no-fund
+      # Prove it before it ships: the same checks as the checks workflow.
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx wrangler deploy

@@ -1,0 +1,1 @@
+ALTER TABLE `diagram` ADD `mode` text DEFAULT 'wire' NOT NULL;

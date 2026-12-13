@@ -1,0 +1,27 @@
+{
+  "name": "command-slate-gatekeeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serves updates.commandslate.ai from the R2 update bucket: public update manifests and stable installers to anyone, early builds only to a staff account or a staff signed download link.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260718.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.112.0"
+  },
+  "overrides": {
+    "sharp": "^0.35.5",
+    "undici": "^7.30.1"
+  }
+}

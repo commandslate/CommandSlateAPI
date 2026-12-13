@@ -1,0 +1,23 @@
+# Local-dev secrets for `wrangler dev`. Copy to `.dev.vars` (gitignored) and
+# fill in. In production these are set with `wrangler secret put <NAME> --env production`
+# — never in wrangler.toml, never committed.
+
+# Who may use /admin/models. Comma-separated identity-service account ids
+# and/or emails. A caller must present a valid user bearer token AND match an
+# entry. Unset or empty → every /admin route answers 503. Every admin action
+# is audit-logged under the person's verified id.
+ADMIN_ALLOWLIST=""
+
+# Issue-tracker OAuth apps (README "Integrations (Issues)"). A provider with no
+# client id is simply not offered. Never log these.
+# LINEAR_CLIENT_ID=""
+# LINEAR_CLIENT_SECRET=""
+# JIRA_CLIENT_ID=""
+# JIRA_CLIENT_SECRET=""
+# GITHUB_CLIENT_ID=""
+# GITHUB_CLIENT_SECRET=""
+
+# Optional. Point admin-token verification at a LOCAL command-slate-auth instead
+# of the deployed one (the default lives in wrangler.toml [vars]). Auth's own
+# dev port is 8787 too, so run one of the two Workers on another port.
+# AUTH_BASE_URL="http://localhost:8787"

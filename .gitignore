@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# secrets — NEVER commit. Set via `wrangler secret put` (Cloudflare-native).
+.dev.vars
+.env
+.env.*
+!.dev.vars.example
+
+# build / runtime
+dist/
+.wrangler/
+
+# misc
+*.log
+.DS_Store
+
+# CommandSlate local project settings (per-machine, not shared)
+.commandslate.json
+.commandslate-worktree.json
+
+__pycache__/

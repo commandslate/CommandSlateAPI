@@ -1,0 +1,23 @@
+{
+  // Build-time config that runs on NODE, not in the Workers runtime.
+  //
+  // It is a separate project because the two global type sets collide: the main
+  // tsconfig loads @cloudflare/workers-types (fetch, D1Database, crypto), while
+  // drizzle.config.ts needs Node's (node:fs, node:path). Checking each file
+  // against the runtime it actually executes in is the point; `npm run typecheck`
+  // runs both projects.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": ["drizzle.config.ts"]
+}
