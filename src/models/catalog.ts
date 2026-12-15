@@ -63,7 +63,7 @@ export interface HarnessCatalog {
 }
 
 /** When the built-in lists below were last checked against each provider. */
-export const BUILTIN_UPDATED_AT = new Date("2026-12-16T00:00:00.000Z");
+export const BUILTIN_UPDATED_AT = new Date("2026-12-15T00:00:00.000Z");
 
 const m = (id: string, name: string, extra: { description?: string; primary?: boolean } = {}): CatalogModel => ({
   id,
@@ -100,12 +100,12 @@ export const BUILTIN_CATALOG: Record<Harness, { models: CatalogModel[]; efforts:
     efforts: ["low", "medium", "high", "xhigh", "max"],
   },
   // Codex has no headless way to list models, so this list is its only source.
-  // Checked 2026-12-16 against the Codex models docs. GPT-6.3 Astra needs
+  // Checked 2026-12-15 against the Codex models docs. GPT-6.3 Astra needs
   // Codex CLI 0.177.1+, GPT-6.2 0.166.0+, GPT-6.1 Terra 0.159.0+. GPT-5.6
   // Sol and Terra left the picker on 2026-12-02 (their threads move to
   // GPT-6.2 Sol and GPT-6.1 Terra from 2026-12-23), and gpt-6-sol and
   // gpt-5.6-luna are no longer listed. GPT-6.1 Terra and GPT-6 Luna left
-  // Recommended for Additional on 2026-12-16. GPT-6 Luna has no ultra
+  // Recommended and are now listed under Additional. GPT-6 Luna has no ultra
   // effort, which this list cannot say per model. Matches the app's
   // rust/engine/src/providers/codex.rs.
   codex: {
