@@ -63,7 +63,7 @@ export interface HarnessCatalog {
 }
 
 /** When the built-in lists below were last checked against each provider. */
-export const BUILTIN_UPDATED_AT = new Date("2026-12-12T00:00:00.000Z");
+export const BUILTIN_UPDATED_AT = new Date("2026-12-15T00:00:00.000Z");
 
 const m = (id: string, name: string, extra: { description?: string; primary?: boolean } = {}): CatalogModel => ({
   id,
@@ -100,19 +100,20 @@ export const BUILTIN_CATALOG: Record<Harness, { models: CatalogModel[]; efforts:
     efforts: ["low", "medium", "high", "xhigh", "max"],
   },
   // Codex has no headless way to list models, so this list is its only source.
-  // Checked 2026-12-12 against the Codex models docs. GPT-6.3 Astra needs
+  // Checked 2026-12-15 against the Codex models docs. GPT-6.3 Astra needs
   // Codex CLI 0.177.1+, GPT-6.2 0.166.0+, GPT-6.1 Terra 0.159.0+. GPT-5.6
   // Sol and Terra left the picker on 2026-12-02 (their threads move to
   // GPT-6.2 Sol and GPT-6.1 Terra from 2026-12-23), and gpt-6-sol and
-  // gpt-5.6-luna are no longer listed. GPT-6 Luna has no ultra effort, which
-  // this list cannot say per model. Matches the app's
+  // gpt-5.6-luna are no longer listed. GPT-6.1 Terra and GPT-6 Luna left
+  // Recommended and are now listed under Additional. GPT-6 Luna has no ultra
+  // effort, which this list cannot say per model. Matches the app's
   // rust/engine/src/providers/codex.rs.
   codex: {
     models: [
       m("gpt-6.3-astra", "GPT-6.3 Astra", { description: "Most capable, for the hardest end-to-end work" }),
       m("gpt-6.2-sol", "GPT-6.2 Sol", { description: "For everyday coding, writing and planning" }),
-      m("gpt-6.1-terra", "GPT-6.1 Terra", { description: "Fast and efficient, for everyday writing and visual work" }),
-      m("gpt-6-luna", "GPT-6 Luna", { description: "Most efficient, for focused high-volume tasks" }),
+      m("gpt-6.1-terra", "GPT-6.1 Terra", { description: "Fast and efficient, for everyday writing and visual work", primary: false }),
+      m("gpt-6-luna", "GPT-6 Luna", { description: "Most efficient, for focused high-volume tasks", primary: false }),
       m("gpt-6.2-astra", "GPT-6.2 Astra", { description: "Earlier Astra, for complex coding and research", primary: false }),
       m("gpt-6-astra", "GPT-6 Astra", { description: "Previous generation", primary: false }),
       m("gpt-6.1-sol", "GPT-6.1 Sol", { description: "Earlier Sol, for long-running work", primary: false }),
