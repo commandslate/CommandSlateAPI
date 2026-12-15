@@ -8,7 +8,7 @@ Two jobs:
 - **Model catalog**: what the desktop app's model picker offers per harness.
   See [Model catalog](#model-catalog).
 - **Integrations**: the OAuth token exchange behind the app's Issues view
-  (Linear, Jira Cloud, GitHub). See [Integrations](#integrations-issues).
+  (Linear, Jira Cloud, GitHub, GitLab.com). See [Integrations](#integrations-issues).
 
 The repo also holds **Gatekeeper** (`gatekeeper/`), a separate Worker in front
 of the update bucket. See [Gatekeeper](#gatekeeper).
@@ -154,6 +154,7 @@ Nothing in this repo creates Cloudflare resources.
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | **secret** | the Linear OAuth app for Issues. The client id alone enables Linear; the secret is optional with PKCE. Never logged. |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | **secret** | the Atlassian OAuth 2.0 (3LO) app for Jira in Issues. Both are needed (no PKCE). Never logged. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | **secret** | the `commandslate-issues` GitHub App for GitHub in Issues. Both are needed (GitHub wants the secret even with PKCE). Never logged. |
+| `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | **secret** | the confidential gitlab.com OAuth application for GitLab in Issues. Both are needed (confidential, so the secret goes with PKCE). Never logged. |
 | `INTEGRATIONS_RATE_LIMIT` | `wrangler.toml` `[[ratelimits]]` | 10 a minute per client IP per integrations POST. |
 
 ---
@@ -217,8 +218,8 @@ request with the same key replays the first answer instead of acting twice.
 ## Integrations (Issues)
 
 The server side of **Issues**, the view that lists a user's tracker
-issues and starts threads from them, from Linear, Jira Cloud and GitHub;
-GitLab plugs in as configuration (below).
+issues and starts threads from them, from Linear, Jira Cloud, GitHub and
+GitLab.com; another tracker plugs in as configuration (below).
 
 The desktop app runs the OAuth PKCE flow in the browser on its fixed
 loopback listener (`http://127.0.0.1:8976`), receives the code at
@@ -442,20 +443,53 @@ How GitHub differs here:
 - no revocation endpoint in the RFC 7009 form (`revocable: false`); the user
   revokes the app under their GitHub settings.
 
-### Adding GitLab
+### Setting up GitLab.com (the developer, once)
+
+GitLab signs in through a gitlab.com **OAuth application**. It is for
+gitlab.com only: self-hosted GitLab cannot use this application, so the app
+signs in to it with a personal access token and never reaches this API.
+
+1. On gitlab.com, open **User settings > Applications** (or the owning
+   group's **Settings > Applications**) and choose **Add new application**.
+   Name it **CommandSlate**.
+2. Set the **Redirect URI** to exactly
+   `http://127.0.0.1:8976/integrations/gitlab/callback`.
+3. Leave **Confidential** ticked, and tick the one scope **`api`**. GitLab
+   has no issues-only scope, and `read_api` cannot create, comment on or
+   close an issue.
+4. Save, then copy the **Application ID** and **Secret**, and set both:
+
+   ```sh
+   npx wrangler secret put GITLAB_CLIENT_ID --env production
+   npx wrangler secret put GITLAB_CLIENT_SECRET --env production
+   ```
+
+   The application is confidential, so the secret goes with PKCE on every
+   exchange, refresh and revoke, and GitLab is on only when **both** are set.
+5. Check `GET /v1/integrations` lists `gitlab`.
+
+How GitLab differs here:
+
+- one scope, `api`, space-joined like Jira's; no extra authorize parameters;
+- access tokens last 2 hours; refresh tokens rotate (a refresh retires the
+  old pair), so `/refresh` is one call, never retried;
+- the refresh call also sends `redirect_uri` (the loopback callback), as
+  GitLab's refresh grant documents; no other provider's refresh does;
+- revocable (`revocable: true`): `/revoke` calls `https://gitlab.com/oauth/revoke`
+  with the client credentials.
+
+### Adding another tracker
 
 It is one entry in `PROVIDERS` (`src/integrations/providers.ts`): its
 display name, authorize / token / revoke URLs, default scopes and how they
 are joined, whether it takes PKCE, whether the secret is required, extra
 authorize parameters, whether the token calls are form-encoded or JSON, and
-the env vars holding its client id and secret (`GITLAB_CLIENT_ID` / ...).
+the env vars holding its client id and secret (added to `src/env.ts`).
 Then register `http://127.0.0.1:8976/integrations/<id>/callback` in that
 provider's OAuth app and `wrangler secret put` the two values. The app also
-needs a reader for the tracker before it offers Connect for it.
-
-- **GitLab.com**: PKCE, secret optional for a non-confidential app, scopes
-  space-joined (`read_api`). Self-hosted GitLab and Jira Data Center use a
-  personal access token in the app instead and never reach this API.
+needs a reader for the tracker before it offers Connect for it. Jira Data
+Center uses a personal access token in the app instead and never reaches
+this API.
 
 ---
 

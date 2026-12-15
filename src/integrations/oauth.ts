@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../lib/http";
-import type { ConfiguredProvider } from "./providers";
+import { loopbackRedirectUri, type ConfiguredProvider } from "./providers";
 
 /**
  * The calls this API makes to a provider's OAuth endpoints on the app's
@@ -64,15 +64,23 @@ export function exchangeCode(
 /**
  * POST /token with grant_type=refresh_token.
  *
- * ONE call, never retried here. Linear, Jira and GitHub rotate the refresh token on
- * every refresh, so a blind retry after a response we did not read could
- * spend the old token twice. If the call fails in a way that may have
- * reached the provider (timeout, 5xx), the app is told it is retryable and
- * keeps the OLD refresh token: Linear replays the same answer for that token
- * for 30 minutes, and Atlassian accepts it again for 10.
+ * ONE call, never retried here. Linear, Jira, GitHub and GitLab rotate the
+ * refresh token on every refresh, so a blind retry after a response we did
+ * not read could spend the old token twice. If the call fails in a way that
+ * may have reached the provider (timeout, 5xx), the app is told it is
+ * retryable and keeps the OLD refresh token: Linear replays the same answer
+ * for that token for 30 minutes, and Atlassian accepts it again for 10.
+ *
+ * A provider that wants the sign-in's `redirect_uri` on refresh (GitLab) gets
+ * its loopback callback, the only one its codes can have been issued for.
  */
 export function refreshTokens(deps: ExchangeDeps, provider: ConfiguredProvider, refreshToken: string): Promise<TokenSet> {
-  return tokenRequest(deps, provider, "refresh", { grant_type: "refresh_token", refresh_token: refreshToken });
+  const { id, refreshNeedsRedirectUri } = provider.definition;
+  return tokenRequest(deps, provider, "refresh", {
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    ...(refreshNeedsRedirectUri ? { redirect_uri: loopbackRedirectUri(id) } : {}),
+  });
 }
 
 /** RFC 7009 revocation. An already-invalid token counts as revoked. */

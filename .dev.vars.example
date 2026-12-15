@@ -16,6 +16,8 @@ ADMIN_ALLOWLIST=""
 # JIRA_CLIENT_SECRET=""
 # GITHUB_CLIENT_ID=""
 # GITHUB_CLIENT_SECRET=""
+# GITLAB_CLIENT_ID=""
+# GITLAB_CLIENT_SECRET=""
 
 # Optional. Point admin-token verification at a LOCAL command-slate-auth instead
 # of the deployed one (the default lives in wrangler.toml [vars]). Auth's own

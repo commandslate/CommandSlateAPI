@@ -190,7 +190,7 @@ describe("POST /v1/integrations/:provider/token", () => {
   });
 
   it("404 for an unknown provider, 503 for one that is not set up", async () => {
-    expect((await setup().call("POST", "/v1/integrations/gitlab/token", { body: {} })).json.error.code).toBe("unknown_provider");
+    expect((await setup().call("POST", "/v1/integrations/bitbucket/token", { body: {} })).json.error.code).toBe("unknown_provider");
     const res = await exchange(setup({ env: { LINEAR_CLIENT_ID: undefined } }));
     expect(res.status).toBe(503);
     expect(res.json.error.code).toBe("provider_not_configured");
@@ -505,6 +505,155 @@ describe("GitHub", () => {
   });
 });
 
+describe("GitLab", () => {
+  const GITLAB_REDIRECT = "http://127.0.0.1:8976/integrations/gitlab/callback";
+  const GITLAB_SECRET = "gitlab-client-SECRET-ghi";
+  const gitlabEnv = { GITLAB_CLIENT_ID: "gitlab-application-id", GITLAB_CLIENT_SECRET: GITLAB_SECRET };
+  const env = (extra: Partial<Env>) => ({ DB: undefined as unknown as D1Database, ...extra }) as Env;
+  const glTokens = (access: string, refresh: string) =>
+    Response.json({ access_token: access, token_type: "Bearer", expires_in: 7200, refresh_token: refresh, scope: "api", created_at: 1607635748 });
+  const gitlabExchange = (h: ReturnType<typeof setup>) =>
+    h.call("POST", "/v1/integrations/gitlab/token", { body: { code: "auth-code-123", codeVerifier: VERIFIER, redirectUri: GITLAB_REDIRECT } });
+
+  it("is enabled only with both the client id and the secret, since the application is confidential", () => {
+    expect(configuredProvider(env({ GITLAB_CLIENT_ID: "cid" }), "gitlab")).toBeNull();
+    expect(configuredProvider(env({ GITLAB_CLIENT_SECRET: GITLAB_SECRET }), "gitlab")).toBeNull();
+    expect(configuredProvider(env(gitlabEnv), "gitlab")).toMatchObject({ clientId: "gitlab-application-id", clientSecret: GITLAB_SECRET });
+  });
+
+  it("is listed last with PKCE, the api scope and revocation", async () => {
+    const h = setup({ env: { JIRA_CLIENT_ID: "jira-client-id", JIRA_CLIENT_SECRET: "j", GITHUB_CLIENT_ID: "gh", GITHUB_CLIENT_SECRET: "g", ...gitlabEnv } });
+    const res = await h.call("GET", "/v1/integrations", {});
+    expect(res.json.providers.map((p: { id: string }) => p.id)).toEqual(["linear", "jira", "github", "gitlab"]);
+    expect(res.json.providers[3]).toEqual({
+      id: "gitlab",
+      name: "GitLab",
+      authorizeUrl: "https://gitlab.com/oauth/authorize",
+      clientId: "gitlab-application-id",
+      scopes: ["api"],
+      scope: "api",
+      pkce: "S256",
+      authorizeParams: {},
+      redirectPath: "/integrations/gitlab/callback",
+      redirectUri: GITLAB_REDIRECT,
+      revocable: true,
+    });
+    expect(JSON.stringify(res.json)).not.toContain(GITLAB_SECRET);
+  });
+
+  it("is left out of the list when either secret is unset", async () => {
+    for (const only of [{ GITLAB_CLIENT_ID: "gitlab-application-id" }, { GITLAB_CLIENT_SECRET: GITLAB_SECRET }]) {
+      const res = await setup({ env: only }).call("GET", "/v1/integrations", {});
+      expect(res.json.providers.map((p: { id: string }) => p.id)).toEqual(["linear"]);
+    }
+  });
+
+  it("503 on every route when either secret is unset", async () => {
+    for (const only of [{ GITLAB_CLIENT_ID: "gitlab-application-id" }, { GITLAB_CLIENT_SECRET: GITLAB_SECRET }]) {
+      const h = setup({ env: only });
+      for (const [path, body] of [
+        ["token", { code: "auth-code-123", codeVerifier: VERIFIER, redirectUri: GITLAB_REDIRECT }],
+        ["refresh", { refreshToken: REFRESH }],
+        ["revoke", { token: ACCESS }],
+      ] as const) {
+        const res = await h.call("POST", `/v1/integrations/gitlab/${path}`, { body });
+        expect(res.status).toBe(503);
+        expect(res.json.error.code).toBe("provider_not_configured");
+      }
+      expect(h.calls).toHaveLength(0);
+    }
+  });
+
+  it("exchanges the code with the verifier and the secret, form-encoded", async () => {
+    const h = setup({ env: gitlabEnv, linear: () => glTokens(ACCESS, REFRESH) });
+    const res = await gitlabExchange(h);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.json).toEqual({
+      accessToken: ACCESS,
+      refreshToken: REFRESH,
+      expiresAt: new Date(NOW.getTime() + 7200_000).toISOString(),
+      scope: "api",
+    });
+    expect(h.calls[0]!.url).toBe("https://gitlab.com/oauth/token");
+    expect(h.calls[0]!.contentType).toBe("application/x-www-form-urlencoded");
+    expect(h.calls[0]!.fields).toEqual({
+      grant_type: "authorization_code",
+      code: "auth-code-123",
+      redirect_uri: GITLAB_REDIRECT,
+      code_verifier: VERIFIER,
+      client_id: "gitlab-application-id",
+      client_secret: GITLAB_SECRET,
+    });
+  });
+
+  it("refreshes once with the secret and the loopback redirect_uri, returning the rotated token", async () => {
+    const h = setup({ env: gitlabEnv, linear: () => glTokens(ROTATED_ACCESS, ROTATED_REFRESH) });
+    const res = await h.call("POST", "/v1/integrations/gitlab/refresh", { body: { refreshToken: REFRESH } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.json).toMatchObject({ accessToken: ROTATED_ACCESS, refreshToken: ROTATED_REFRESH });
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]!.url).toBe("https://gitlab.com/oauth/token");
+    expect(h.calls[0]!.fields).toEqual({
+      grant_type: "refresh_token",
+      refresh_token: REFRESH,
+      redirect_uri: GITLAB_REDIRECT,
+      client_id: "gitlab-application-id",
+      client_secret: GITLAB_SECRET,
+    });
+  });
+
+  it("does not retry a refresh that failed upstream", async () => {
+    const h = setup({ env: gitlabEnv, linear: () => new Response("", { status: 503 }) });
+    const res = await h.call("POST", "/v1/integrations/gitlab/refresh", { body: { refreshToken: REFRESH } });
+    expect(res.status).toBe(502);
+    expect(res.json.error.details.retryable).toBe(true);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("maps invalid_grant to reconnect, without echoing the token", async () => {
+    const gone = () => Response.json({ error: "invalid_grant", error_description: `The provided authorization grant is invalid ${REFRESH}` }, { status: 400 });
+    const h = setup({ env: gitlabEnv, linear: gone });
+    const res = await h.call("POST", "/v1/integrations/gitlab/refresh", { body: { refreshToken: REFRESH } });
+    expect(res.status).toBe(400);
+    expect(res.json.error).toMatchObject({ code: "reconnect", details: { provider: "gitlab" } });
+    expect(JSON.stringify(res.json)).not.toContain(REFRESH);
+    expect(h.calls).toHaveLength(1);
+
+    const used = await gitlabExchange(setup({ env: gitlabEnv, linear: gone }));
+    expect(used.json.error.code).toBe("reconnect");
+  });
+
+  it("revokes at GitLab with the client credentials", async () => {
+    const h = setup({ env: gitlabEnv, linear: () => Response.json({}) });
+    const res = await h.call("POST", "/v1/integrations/gitlab/revoke", { body: { token: ACCESS, tokenTypeHint: "access_token" } });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ revoked: true });
+    expect(h.calls[0]!.url).toBe("https://gitlab.com/oauth/revoke");
+    expect(h.calls[0]!.fields).toEqual({
+      token: ACCESS,
+      token_type_hint: "access_token",
+      client_id: "gitlab-application-id",
+      client_secret: GITLAB_SECRET,
+    });
+  });
+
+  it("treats a token GitLab no longer knows as revoked", async () => {
+    for (const code of ["invalid_grant", "invalid_token"]) {
+      const h = setup({ env: gitlabEnv, linear: () => oauthError(400, code) });
+      const res = await h.call("POST", "/v1/integrations/gitlab/revoke", { body: { token: ACCESS } });
+      expect(res.json).toEqual({ revoked: true });
+    }
+  });
+
+  it("works signed out", async () => {
+    const h = setup({ env: gitlabEnv, linear: () => glTokens(ACCESS, REFRESH) });
+    expect((await gitlabExchange(h)).status).toBe(200);
+    expect(h.authCalls).toHaveLength(0);
+  });
+});
+
 describe("rate limiting", () => {
   it("limits per client IP and per route over INTEGRATIONS_RATE_LIMIT, whoever is signed in", async () => {
     const keys: string[] = [];
@@ -555,10 +704,16 @@ describe("token privacy", () => {
       await exchange(h);
       await h.call("POST", "/v1/integrations/linear/refresh", { body: { refreshToken: REFRESH } });
       await h.call("POST", "/v1/integrations/linear/revoke", { body: { token: ACCESS } });
+      const gitlab = setup({ env: { GITLAB_CLIENT_ID: "gitlab-application-id", GITLAB_CLIENT_SECRET: "gitlab-client-SECRET-ghi" }, linear });
+      await gitlab.call("POST", "/v1/integrations/gitlab/token", {
+        body: { code: "auth-code-123", codeVerifier: VERIFIER, redirectUri: "http://127.0.0.1:8976/integrations/gitlab/callback" },
+      });
+      await gitlab.call("POST", "/v1/integrations/gitlab/refresh", { body: { refreshToken: REFRESH } });
+      await gitlab.call("POST", "/v1/integrations/gitlab/revoke", { body: { token: ACCESS } });
     }
     expect(lines.length).toBeGreaterThan(0);
     const logged = lines.join("\n");
-    for (const secret of [ACCESS, REFRESH, CLIENT_SECRET, VERIFIER, "auth-code-123"]) {
+    for (const secret of [ACCESS, REFRESH, CLIENT_SECRET, "gitlab-client-SECRET-ghi", VERIFIER, "auth-code-123"]) {
       expect(logged).not.toContain(secret);
     }
   });
