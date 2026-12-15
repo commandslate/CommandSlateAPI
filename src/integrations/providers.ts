@@ -7,7 +7,7 @@ import type { Env } from "../env";
  * this API swaps the code for tokens. A provider is switched on by its secrets
  * alone: when the env vars it names are set it is listed by GET
  * /v1/integrations and its token routes work; when they are not, it is left
- * out and its routes answer 503. Adding another (GitLab) is a new entry here
+ * out and its routes answer 503. Adding another tracker is a new entry here
  * plus `wrangler secret put`, and a reader for it in the app.
  *
  * The app runs PKCE in the browser on its fixed loopback listener (the same
@@ -16,7 +16,7 @@ import type { Env } from "../env";
  * developer registers as the callback in each provider's OAuth app.
  */
 
-export type ProviderId = "linear" | "jira" | "github";
+export type ProviderId = "linear" | "jira" | "github" | "gitlab";
 
 /** Env vars a provider's client id and secret are read from. */
 type SecretName =
@@ -25,7 +25,9 @@ type SecretName =
   | "JIRA_CLIENT_ID"
   | "JIRA_CLIENT_SECRET"
   | "GITHUB_CLIENT_ID"
-  | "GITHUB_CLIENT_SECRET";
+  | "GITHUB_CLIENT_SECRET"
+  | "GITLAB_CLIENT_ID"
+  | "GITLAB_CLIENT_SECRET";
 
 export interface ProviderDefinition {
   id: ProviderId;
@@ -47,6 +49,12 @@ export interface ProviderDefinition {
   authorizeParams: Readonly<Record<string, string>>;
   /** How the token, refresh and revoke calls send their parameters. */
   requestBody: "form" | "json";
+  /**
+   * The refresh call also sends `redirect_uri`, the loopback callback the
+   * sign-in used (GitLab documents it on the refresh grant). Off for every
+   * other provider, whose refresh requests carry no such field.
+   */
+  refreshNeedsRedirectUri?: boolean;
   /**
    * The provider's own OAuth error codes for the standard ones, so its
    * refusals map like everyone else's (GitHub: `bad_refresh_token` is
@@ -174,7 +182,42 @@ const GITHUB: ProviderDefinition = {
   installUrl: "https://github.com/apps/commandslate-issues/installations/new",
 };
 
-export const PROVIDERS: Readonly<Record<ProviderId, ProviderDefinition>> = { linear: LINEAR, jira: JIRA, github: GITHUB };
+/**
+ * GitLab Issues on gitlab.com, through a GitLab OAuth application:
+ * https://docs.gitlab.com/api/oauth2/
+ * https://docs.gitlab.com/integration/oauth_provider/
+ *
+ * - `api` is the only scope that can write issues: GitLab has no
+ *   issues-only scope, and `read_api` cannot create, comment on or close
+ *   one. It grants the whole API as the user, so the app is careful with it.
+ * - PKCE S256. The application is registered as CONFIDENTIAL, so the client
+ *   secret is required on the exchange, every refresh and revoke as well.
+ * - Access tokens last 2 hours. Refresh tokens ROTATE: a refresh retires the
+ *   old access and refresh tokens and answers with a new pair, so it is one
+ *   call, never retried. GitLab's refresh grant takes the original
+ *   `redirect_uri`, which must match the sign-in's.
+ * - RFC 7009 revocation at /oauth/revoke, with the client credentials.
+ * - gitlab.com only. Self-hosted GitLab cannot use this application; the app
+ *   signs in to it with a personal access token and never reaches this API.
+ */
+const GITLAB: ProviderDefinition = {
+  id: "gitlab",
+  name: "GitLab",
+  authorizeUrl: "https://gitlab.com/oauth/authorize",
+  tokenUrl: "https://gitlab.com/oauth/token",
+  revokeUrl: "https://gitlab.com/oauth/revoke",
+  defaultScopes: ["api"],
+  scopeSeparator: " ",
+  pkce: true,
+  secretRequired: true,
+  clientIdVar: "GITLAB_CLIENT_ID",
+  clientSecretVar: "GITLAB_CLIENT_SECRET",
+  authorizeParams: {},
+  requestBody: "form",
+  refreshNeedsRedirectUri: true,
+};
+
+export const PROVIDERS: Readonly<Record<ProviderId, ProviderDefinition>> = { linear: LINEAR, jira: JIRA, github: GITHUB, gitlab: GITLAB };
 
 export function isProviderId(value: string): value is ProviderId {
   return Object.hasOwn(PROVIDERS, value);

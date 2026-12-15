@@ -53,6 +53,17 @@ export interface Env {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   /**
+   * SECRET - the gitlab.com OAuth application's application id and secret,
+   * for signing in to GitLab Issues from the Issues view. The app is
+   * registered as confidential, so GitLab wants the secret on the exchange,
+   * every refresh and revoke even with PKCE: GitLab is switched on only when
+   * BOTH are set; either unset leaves it out of GET /v1/integrations and its
+   * routes answer 503. gitlab.com only - self-hosted GitLab never reaches
+   * this API. Never log either.
+   */
+  GITLAB_CLIENT_ID?: string;
+  GITLAB_CLIENT_SECRET?: string;
+  /**
    * Workers Rate Limiting binding for the integrations token, refresh and
    * revoke routes, keyed by route + the client IP (the routes need no
    * sign-in). The IP is never stored. Absent means no limiting.

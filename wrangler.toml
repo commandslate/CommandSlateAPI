@@ -30,7 +30,7 @@ persist = true
 head_sampling_rate = 1
 
 # --- Non-secret config -------------------------------------------------------
-# Secrets (ADMIN_ALLOWLIST and the LINEAR/JIRA/GITHUB client ids and secrets)
+# Secrets (ADMIN_ALLOWLIST and the LINEAR/JIRA/GITHUB/GITLAB client ids and secrets)
 # are NOT here — set them with `wrangler secret put`. See README "Provisioning".
 [vars]
 # Comma-separated origins allowed to call the API (CORS). Includes the desktop
