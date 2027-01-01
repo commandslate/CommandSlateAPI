@@ -63,7 +63,7 @@ export interface HarnessCatalog {
 }
 
 /** When the built-in lists below were last checked against each provider. */
-export const BUILTIN_UPDATED_AT = new Date("2026-12-15T00:00:00.000Z");
+export const BUILTIN_UPDATED_AT = new Date("2027-01-01T00:00:00.000Z");
 
 const m = (id: string, name: string, extra: { description?: string; primary?: boolean } = {}): CatalogModel => ({
   id,
@@ -121,12 +121,16 @@ export const BUILTIN_CATALOG: Record<Harness, { models: CatalogModel[]; efforts:
     efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   },
   // The app also asks `grok models` for the signed-in account's list.
-  // Checked 2026-12-12 against xAI's models docs: Grok 4.7 is the newest, and
-  // grok-4.3 is still offered with a 1M context. Matches the app's
-  // rust/engine/src/providers/grok.rs.
+  // Checked 2027-01-01 against xAI's models docs. Grok 5 is a limited beta
+  // under the id grok-5-beta, and has no xhigh effort, which this list cannot
+  // say per model. It comes second because the first model is the suggested
+  // default and most accounts cannot run the beta. grok-4.3 still has a 1M
+  // context. Same models as the app's rust/engine/src/providers/grok.rs,
+  // which lists the beta first and names its default separately.
   grok: {
     models: [
-      m("grok-4.7", "Grok 4.7", { description: "The newest Grok" }),
+      m("grok-4.7", "Grok 4.7", { description: "The newest Grok open to everyone" }),
+      m("grok-5-beta", "Grok 5 Beta", { description: "The newest Grok, for accounts with beta access" }),
       m("grok-4.6", "Grok 4.6", { description: "Built for long-running agent work" }),
       m("grok-4.5", "Grok 4.5"),
       m("grok-4.3", "Grok 4.3", { description: "A 1M token context", primary: false }),
